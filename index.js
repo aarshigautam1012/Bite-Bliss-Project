@@ -58,11 +58,12 @@ function calculateTotal(cart, req) {
 app.get('/', function(req, res) {
 
     var con = mysql.createConnection({
-        host: "localhost",
-        user: "root",
-        password: "",
-        database: "node_project"
-    });
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
     con.query("SELECT * FROM products", (err, result) => {
 
@@ -89,11 +90,12 @@ app.post('/add_to_cart', function(req, res) {
     var id = req.body.id;
 
     var con = mysql.createConnection({
-        host: "localhost",
-        user: "root",
-        password: "",
-        database: "node_project"
-    });
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
     con.query("SELECT * FROM products WHERE id = ?", [id], (err, result) => {
 
@@ -250,11 +252,12 @@ app.post('/place_order',function(req,res){
    
 
    var con = mysql.createConnection({
-      host:"localhost",
-      user:"root",
-      password:"",
-      database:"node_project"
-   })
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
    var cart = req.session.cart;
    for(let i=0; i<cart.length; i++){
@@ -311,11 +314,12 @@ app.get("/verify_payment",function(req,res){
    var order_id = req.session.order_id;
 
    var con =  mysql.createConnection({
-      host:"localhost",
-      user:"root",
-      password:"",
-      database:"node_project"
-   })
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
 
    con.connect((err)=>{
@@ -349,11 +353,12 @@ app.get('/single_product',function(req,res){
    var id = req.query.id;
 
    var con = mysql.createConnection({
-      host:"localhost",
-      user:"root",
-      password:"",
-      database:"node_project"
-   })
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
    con.query("SELECT * FROM products WHERE id='"+id+"'",(err,result)=>{
       res.render('pages/single_product',{result:result});
@@ -367,11 +372,12 @@ app.get('/single_product',function(req,res){
 app.get('/products', function(req, res) {
 
     var con = mysql.createConnection({
-        host: "localhost",
-        user: "root",
-        password: "",
-        database: "node_project"
-    });
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
     var offer = req.query.offer;
 
