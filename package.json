@@ -19,6 +19,7 @@
     "express-session": "^1.19.0",
     "firebase": "^9.6.9",
     "mysql": "^2.18.1",
+    "mysql2": "^3.27.0",
     "request": "^2.88.2"
   }
 }
