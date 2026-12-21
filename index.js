@@ -7,11 +7,12 @@ var session = require('express-session');
 require('dotenv').config();
 
 mysql.createConnection({
-   host:"localhost",
-   user:"root",
-   password:"",
-   database:"node_project"
-})
+    host: process.env.MYSQLHOST,
+    user: process.env.MYSQLUSER,
+    password: process.env.MYSQLPASSWORD,
+    port: process.env.MYSQLPORT,
+    database: process.env.MYSQLDATABASE
+});
 
 var app = express();
 
