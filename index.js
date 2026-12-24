@@ -380,14 +380,25 @@ app.get('/products', function(req, res) {
 });
 
     var offer = req.query.offer;
+    var search = req.query.search;
 
     var query = "SELECT * FROM products";
     var values = [];
+    var conditions = [];
 
     if (offer === 'Pizza Days' || offer === 'Tasty Thursdays') {
-        query += " WHERE offer_category = ?";
+        conditions.push("offer_category = ?");
         values.push(offer);
     }
+
+    if (search) {
+        conditions.push("name LIKE ?");
+        values.push("%" + search + "%");
+    }
+
+    if (conditions.length > 0) {
+        query += " WHERE " + conditions.join(" AND ");
+    }   
 
     con.query(query, values, (err, result) => {
 
