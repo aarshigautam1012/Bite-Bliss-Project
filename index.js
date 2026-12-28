@@ -6,12 +6,15 @@ var mysql = require('mysql2');
 var session = require('express-session');
 require('dotenv').config();
 
-mysql.createConnection({
+var db = mysql.createPool({
     host: process.env.MYSQLHOST,
     user: process.env.MYSQLUSER,
     password: process.env.MYSQLPASSWORD,
     port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
+    database: process.env.MYSQLDATABASE,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
 });
 
 var app = express();
@@ -57,19 +60,13 @@ function calculateTotal(cart, req) {
 
 app.get('/', function(req, res) {
 
-    var con = mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
-});
+    var con = db;
 
     con.query("SELECT * FROM products", (err, result) => {
 
         if (err) {
             console.log(err);
-            con.end();
+            
             return res.status(500).send("Database error");
         }
 
@@ -80,7 +77,7 @@ app.get('/', function(req, res) {
             today: today
         });
 
-        con.end();
+        
     });
 
 });
@@ -89,19 +86,13 @@ app.post('/add_to_cart', function(req, res) {
 
     var id = req.body.id;
 
-    var con = mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
-});
+    var con = db;
 
     con.query("SELECT * FROM products WHERE id = ?", [id], (err, result) => {
 
         if (err || result.length === 0) {
             console.log(err);
-            con.end();
+            
             return res.status(500).send("Product not found");
         }
 
@@ -150,7 +141,7 @@ app.post('/add_to_cart', function(req, res) {
 
         calculateTotal(cart, req);
 
-        con.end();
+        
         res.redirect('/cart');
 
     });
@@ -236,59 +227,95 @@ app.get('/checkout', function(req, res) {
 
 });
 
-app.post('/place_order',function(req,res){
-   var name = req.body.name;
-   var email = req.body.email;
-   var phone = req.body.phone;
-   var city = req.body.city;
-   var address = req.body.address;
-   var cost = req.session.total;
-   var status = "not paid";
-   var date = new Date();
-   var products_ids = "";
-   var id = Date.now();
-   req.session.order_id = id;
-   
-   
 
-   var con = mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
+app.post('/place_order', function(req, res) {
+    var name = req.body.name;
+    var email = req.body.email;
+    var phone = req.body.phone;
+    var city = req.body.city;
+    var address = req.body.address;
+    var cost = req.session.total;
+    var status = "not paid";
+    var date = new Date();
+    var products_ids = "";
+    var id = Date.now();
+
+    req.session.order_id = id;
+
+    var cart = req.session.cart;
+
+    for (let i = 0; i < cart.length; i++) {
+        products_ids = products_ids + "," + cart[i].id;
+    }
+
+    db.getConnection((err, con) => {
+        var connectionReleased = false;
+        
+
+        function releaseConnection() {
+            if (!connectionReleased) {
+                connectionReleased = true;
+                con.release();
+            }
+        }
+        if (err) {
+            console.log(err);
+            return res.status(500).send("Database connection error");
+        }
+
+        var query = "INSERT INTO orders (id,cost,name,email,status,city,address,phone,date,products_ids) VALUES ?";
+        var values = [
+            [id, cost, name, email, status, city, address, phone, date, products_ids]
+        ];
+
+        con.query(query, [values], (err, result) => {
+            if (err) {
+                console.log(err);
+                releaseConnection();
+                return res.status(500).send("Order could not be saved");
+            }
+
+            var completed = 0;
+            var failed = false;
+
+            if (cart.length === 0) {
+                releaseConnection();
+                return res.redirect('/payment');
+            }
+
+            for (let i = 0; i < cart.length; i++) {
+                var itemQuery = "INSERT INTO order_items (order_id,product_id,product_name,product_price,product_image,product_quantity,order_date) VALUES ?";
+                var itemValues = [
+                    [id, cart[i].id, cart[i].name, cart[i].price, cart[i].image, cart[i].quantity, new Date()]
+                ];
+
+                con.query(itemQuery, [itemValues], (err, result) => {
+                    if (err) {
+                        if (!failed) {
+                            failed = true;
+                            console.log(err);
+                            releaseConnection();
+                            return res.status(500).send("Order items could not be saved");
+                        }
+                    return;
+                    }
+
+                    if (failed) {
+                        return;
+                    }
+
+                    completed++;
+
+                    if (completed === cart.length) {
+                        releaseConnection();
+                        res.redirect('/payment');
+                    }
+                });
+            }
+        });
+    });
 });
 
-   var cart = req.session.cart;
-   for(let i=0; i<cart.length; i++){
-      products_ids = products_ids + "," +cart[i].id;
-   }
-
-   con.connect((err)=>{
-      if(err){
-         console.log(err);
-      }else{
-         var query = "INSERT INTO orders (id,cost,name,email,status,city,address,phone,date,products_ids) VALUES ?";
-         var values = [
-            [id,cost,name,email,status,city,address,phone,date,products_ids]
-         ];
-
-         con.query(query,[values],(err,result)=>{
-           for(let i=0;i<cart.length;i++){
-               var query = "INSERT INTO order_items (order_id,product_id,product_name,product_price,product_image,product_quantity,order_date) VALUES ?";
-               var values = [
-                  [id,cart[i].id,cart[i].name,cart[i].price,cart[i].image,cart[i].quantity,new Date()]
-               ];
-               con.query(query,[values],(err,result)=>{})
-            }
-            res.redirect('/payment');
-
-         })
-      }
-
-   })
-
-})
 
 app.get('/payment', function(req, res) {
 
@@ -309,37 +336,45 @@ app.get('/payment', function(req, res) {
 
 });
 
-app.get("/verify_payment",function(req,res){
-   var transaction_id = req.query.transaction_id;
-   var order_id = req.session.order_id;
 
-   var con =  mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
+app.get("/verify_payment", function(req, res) {
+    var transaction_id = req.query.transaction_id;
+    var order_id = req.session.order_id;
+
+    db.getConnection((err, con) => {
+        if (err) {
+            console.log(err);
+            return res.status(500).send("Database connection error");
+        }
+
+        var query = "INSERT INTO payments (order_id,transaction_id,date) VALUES (?, ?, ?)";
+        var values = [order_id, transaction_id, new Date()];
+
+        con.query(query, values, (err, result) => {
+            if (err) {
+                console.log(err);
+                con.release();
+                return res.status(500).send("Payment could not be saved");
+            }
+
+            con.query(
+                "UPDATE orders SET status='paid' WHERE id=?",
+                [order_id],
+                (err, result) => {
+                    con.release();
+
+                    if (err) {
+                        console.log(err);
+                        return res.status(500).send("Order status could not be updated");
+                    }
+
+                    res.redirect('/thank_you');
+                }
+            );
+        });
+    });
 });
 
-
-   con.connect((err)=>{
-            if(err){
-               console.log(err);
-            }else{
-               var query = "INSERT INTO payments (order_id,transaction_id,date) VALUES ?";
-               var values = [
-                  [order_id,transaction_id,new Date()]
-               ]
-               con.query(query,[values],(err,result)=>{
-                  
-                  con.query("UPDATE orders SET status='paid' WHERE id='"+order_id+"'",(err,result)=>{})
-                  res.redirect('/thank_you')
-               
-               })
-            }  
-      })   
-   
-})
 
 app.get("/thank_you",function(req,res){
 
@@ -348,36 +383,26 @@ app.get("/thank_you",function(req,res){
 })
 
 
-app.get('/single_product',function(req,res){
+app.get('/single_product', function(req, res) {
+    var id = req.query.id;
 
-   var id = req.query.id;
+    var query = "SELECT * FROM products WHERE id = ?";
 
-   var con = mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
+    db.query(query, [id], (err, result) => {
+        if (err) {
+            console.log(err);
+            return res.status(500).send("Could not load product");
+        }
+
+        res.render('pages/single_product', {result: result});
+    });
 });
 
-   con.query("SELECT * FROM products WHERE id='"+id+"'",(err,result)=>{
-      res.render('pages/single_product',{result:result});
-   })
-
-
-
-});
 
 
 app.get('/products', function(req, res) {
 
-    var con = mysql.createConnection({
-    host: process.env.MYSQLHOST,
-    user: process.env.MYSQLUSER,
-    password: process.env.MYSQLPASSWORD,
-    port: process.env.MYSQLPORT,
-    database: process.env.MYSQLDATABASE
-});
+    var con = db;
 
     var offer = req.query.offer;
     var search = req.query.search;
@@ -404,7 +429,7 @@ app.get('/products', function(req, res) {
 
         if (err) {
             console.log(err);
-            con.end();
+            
             return res.status(500).send("Database error");
         }
 
@@ -436,7 +461,7 @@ app.get('/products', function(req, res) {
             result: result
         });
 
-        con.end();
+        
     });
 
 });
